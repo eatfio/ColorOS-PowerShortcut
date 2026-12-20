@@ -68,6 +68,7 @@ public final class MainActivity extends Activity {
     private Button exitToBackground;
     private Button test;
     private LinearLayout nfcOptions;
+    private LinearLayout chatGptOptions;
 
     private static final class AppChoice {
         final String id;
@@ -167,13 +168,20 @@ public final class MainActivity extends Activity {
         action(targetActions, "选择应用", this::pickTarget, true);
         test = action(targetActions, "试打开", () -> Targets.open(this, preferences.getString("target", "")), false);
 
+        chatGptOptions = card(shortcutPage, "ChatGPT");
+        addSleepToggle(chatGptOptions, Targets.CHATGPT_SLEEP);
+
         nfcOptions = card(shortcutPage, "Google 钱包");
         addToggle(nfcOptions, "自动开关 NFC", "wallet_auto_nfc", true);
         nfcOptions.addView(label("只在本次双击打开 NFC 时，退出钱包后才关回去。", 14, R.color.muted, false));
-        addToggle(nfcOptions, "防止双击先息屏", "wallet_defer_sleep", false);
-        nfcOptions.addView(label("单击仍会息屏，开启后会先等约 0.3 秒确认是否双击。", 14, R.color.muted, false));
+        addSleepToggle(nfcOptions, Targets.WALLET_SLEEP);
         nfcOptions.addView(label("锁屏时直达快捷刷卡入口。是否需要解锁由 Google 钱包决定。", 14, R.color.muted, false));
         action(nfcOptions, "默认付款应用设置", this::openNfcPaymentSettings, false);
+    }
+
+    private void addSleepToggle(LinearLayout parent, String key) {
+        addToggle(parent, "防止双击先息屏", key, false);
+        parent.addView(label("单击仍会息屏，开启后会先等约 0.3 秒确认是否双击。", 14, R.color.muted, false));
     }
 
     private void addToggle(LinearLayout parent, String title, String key, boolean defaultValue) {
@@ -269,6 +277,7 @@ public final class MainActivity extends Activity {
         setText(targetStatus, target.isEmpty() ? "未选择应用" : target.replace(" · 预设", ""));
         test.setEnabled(!target.isEmpty());
         String targetId = preferences.getString("target", "");
+        chatGptOptions.setVisibility(Targets.isChatGpt(targetId) ? View.VISIBLE : View.GONE);
         nfcOptions.setVisibility(Targets.isWalletPreset(targetId) ? View.VISIBLE : View.GONE);
         if (!targetId.equals(displayedTarget)) {
             displayedTarget = targetId;
@@ -364,7 +373,7 @@ public final class MainActivity extends Activity {
 
     private void pickTarget() {
         List<AppChoice> all = new ArrayList<>();
-        all.add(new AppChoice("preset:com.openai.chatgpt", "ChatGPT · 预设"));
+        all.add(new AppChoice("preset:" + Targets.CHATGPT, "ChatGPT · 预设"));
         all.add(new AppChoice("preset:com.google.android.apps.bard", "Gemini · 预设"));
         all.add(new AppChoice("preset:com.google.android.apps.walletnfcrel", "Google 钱包 · 预设"));
         LinearLayout content = vertical(16);

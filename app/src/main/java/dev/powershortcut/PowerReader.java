@@ -55,10 +55,10 @@ public final class PowerReader extends IPowerReader.Stub {
                 + (sleepStatus.isEmpty() ? "" : "\n" + sleepStatus);
     }
 
-    @Override public synchronized void setWalletShortcut(boolean enabled, boolean useNfc, boolean deferSleep) {
-        walletShortcut = enabled;
-        automaticNfc = enabled && useNfc;
-        deferSleepRequested = enabled && deferSleep;
+    @Override public synchronized void setShortcut(boolean wallet, boolean useNfc, boolean deferSleep) {
+        walletShortcut = wallet;
+        automaticNfc = wallet && useNfc;
+        deferSleepRequested = deferSleep;
         if (!automaticNfc) {
             preparedNfcDown = -1;
             walletNfc.restore();

@@ -27,7 +27,8 @@ public final class MonitorService extends Service {
     private final Shizuku.OnBinderDeadListener binderDead = () -> disconnect("等待 Shizuku 重新运行");
     private final Shizuku.OnBinderReceivedListener binderReceived = this::connect;
     private final SharedPreferences.OnSharedPreferenceChangeListener targetChanged = (preferences, key) -> {
-        if ("target".equals(key) || "wallet_auto_nfc".equals(key) || "wallet_defer_sleep".equals(key)) configureTarget();
+        if ("target".equals(key) || "wallet_auto_nfc".equals(key)
+                || Targets.WALLET_SLEEP.equals(key) || Targets.CHATGPT_SLEEP.equals(key)) configureTarget();
     };
     private Shizuku.UserServiceArgs args;
     private IPowerReader reader;
@@ -56,7 +57,7 @@ public final class MonitorService extends Service {
         info = "等待 Shizuku 运行";
         lastLaunch = "";
         args = new Shizuku.UserServiceArgs(new ComponentName(this, PowerReader.class))
-                .processNameSuffix("power_reader").daemon(false).version(8);
+                .processNameSuffix("power_reader").daemon(false).version(9);
         Targets.settings(this).registerOnSharedPreferenceChangeListener(targetChanged);
         Shizuku.addBinderDeadListener(binderDead);
         Shizuku.addBinderReceivedListenerSticky(binderReceived);
@@ -81,7 +82,7 @@ public final class MonitorService extends Service {
                 handler.removeCallbacksAndMessages(null);
                 reader = IPowerReader.Stub.asInterface(binder);
                 try {
-                    applyWalletSettings();
+                    applyShortcutSettings();
                     reader.start();
                     refreshReader();
                 } catch (RemoteException exception) {
@@ -114,16 +115,17 @@ public final class MonitorService extends Service {
                 .setOngoing(true).build();
     }
 
-    private void applyWalletSettings() throws RemoteException {
+    private void applyShortcutSettings() throws RemoteException {
         SharedPreferences settings = Targets.settings(this);
-        reader.setWalletShortcut(Targets.isWalletPreset(settings.getString("target", "")),
-                settings.getBoolean("wallet_auto_nfc", true), settings.getBoolean("wallet_defer_sleep", false));
+        String target = settings.getString("target", "");
+        reader.setShortcut(Targets.isWalletPreset(target),
+                settings.getBoolean("wallet_auto_nfc", true), Targets.deferSleep(target, settings));
     }
 
     private void configureTarget() {
         if (reader == null) return;
         try {
-            applyWalletSettings();
+            applyShortcutSettings();
         } catch (RemoteException exception) {
             retryConnection("Shizuku 监听服务已断开，正在重连");
         }

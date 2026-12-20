@@ -29,6 +29,10 @@ public final class LaunchActivity extends Activity {
             return;
         }
         keyguard = getSystemService(KeyguardManager.class);
+        if (Targets.isChatGpt(target) && isUnlocked()) {
+            openWhenUnlocked();
+            return;
+        }
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         TextView message = new TextView(this);

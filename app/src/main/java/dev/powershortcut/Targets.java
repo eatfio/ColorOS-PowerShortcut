@@ -8,6 +8,9 @@ import android.content.SharedPreferences;
 import android.widget.Toast;
 
 final class Targets {
+    static final String CHATGPT = "com.openai.chatgpt";
+    static final String CHATGPT_SLEEP = "chatgpt_defer_sleep";
+    static final String WALLET_SLEEP = "wallet_defer_sleep";
     static final String WALLET = "com.google.android.apps.walletnfcrel";
     static final String QUICKDRAW = "com.google.android.apps.wallet.main.QUICKDRAW";
     private static final String WALLET_PRESET = "preset:" + WALLET;
@@ -31,6 +34,15 @@ final class Targets {
         if (launcher != null && tryOpen(activity, launcher)) return true;
         Toast.makeText(activity, "无法打开目标，请检查应用是否已安装", Toast.LENGTH_LONG).show();
         return false;
+    }
+
+    static boolean isChatGpt(String target) {
+        return CHATGPT.equals(target) || ("preset:" + CHATGPT).equals(target);
+    }
+
+    static boolean deferSleep(String target, SharedPreferences settings) {
+        if (isChatGpt(target)) return settings.getBoolean(CHATGPT_SLEEP, false);
+        return isWalletPreset(target) && settings.getBoolean(WALLET_SLEEP, false);
     }
 
     static boolean isWalletPreset(String target) {
