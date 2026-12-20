@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.widget.Toast;
 
 final class Targets {
+    static final String LONG_PRESS = "long_press";
     static final String CHATGPT = "com.openai.chatgpt";
     static final String CHATGPT_SLEEP = "chatgpt_defer_sleep";
     static final String WALLET_SLEEP = "wallet_defer_sleep";

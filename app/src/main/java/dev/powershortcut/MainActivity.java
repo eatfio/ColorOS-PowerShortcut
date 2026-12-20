@@ -143,7 +143,8 @@ public final class MainActivity extends Activity {
                 new int[]{getColor(R.color.hero_start), getColor(R.color.hero_end)});
         heroBackground.setCornerRadius(dp(25));
         hero.setBackground(heroBackground);
-        hero.addView(label("双击电源键", 24, R.color.hero_ink, true));
+        boolean longPress = preferences.getBoolean(Targets.LONG_PRESS, false);
+        hero.addView(label(longPress ? "长按电源键" : "双击电源键", 24, R.color.hero_ink, true));
         monitorStatus = label("监听未开启", 15, R.color.hero_muted, false);
         hero.addView(monitorStatus);
         shizukuStatus = label("正在检查 Shizuku", 13, R.color.hero_muted, false);
@@ -154,6 +155,14 @@ public final class MainActivity extends Activity {
         paintButton(monitor, R.color.hero_button, R.color.hero_button_ink);
         paintButton(exitToBackground, R.color.hero_end, R.color.hero_ink);
         connect = action(hero, "授权 Shizuku", this::connect, false);
+
+        LinearLayout mode = card(shortcutPage, "触发方式");
+        LinearLayout modes = row(mode);
+        triggerChoice(modes, "双击", false, longPress);
+        triggerChoice(modes, "长按", true, longPress);
+        if (longPress) {
+            mode.addView(label("按住达到系统长按时长（通常 0.5 秒）后，在 3 秒内松开。系统电源菜单或助手可能同时出现。", 14, R.color.muted, false));
+        }
 
         LinearLayout target = card(shortcutPage, "快捷目标");
         LinearLayout targetRow = row(target);
@@ -173,13 +182,14 @@ public final class MainActivity extends Activity {
 
         nfcOptions = card(shortcutPage, "Google 钱包");
         addToggle(nfcOptions, "自动开关 NFC", "wallet_auto_nfc", true);
-        nfcOptions.addView(label("只在本次双击打开 NFC 时，退出钱包后才关回去。", 14, R.color.muted, false));
+        nfcOptions.addView(label("只在本次快捷操作打开 NFC 时，退出钱包后才关回去。", 14, R.color.muted, false));
         addSleepToggle(nfcOptions, Targets.WALLET_SLEEP);
         nfcOptions.addView(label("锁屏时直达快捷刷卡入口。是否需要解锁由 Google 钱包决定。", 14, R.color.muted, false));
         action(nfcOptions, "默认付款应用设置", this::openNfcPaymentSettings, false);
     }
 
     private void addSleepToggle(LinearLayout parent, String key) {
+        if (preferences.getBoolean(Targets.LONG_PRESS, false)) return;
         addToggle(parent, "防止双击先息屏", key, false);
         parent.addView(label("单击仍会息屏，开启后会先等约 0.3 秒确认是否双击。", 14, R.color.muted, false));
     }
@@ -224,6 +234,15 @@ public final class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException unavailable) {
             // Package metadata is normally available for the current application.
         }
+    }
+
+    private void triggerChoice(LinearLayout row, String title, boolean value, boolean current) {
+        Button choice = action(row, title, () -> {
+            if (value == current) return;
+            preferences.edit().putBoolean(Targets.LONG_PRESS, value).apply();
+            recreate();
+        }, value == current);
+        choice.setSelected(value == current);
     }
 
     private void appearanceChoice(LinearLayout row, String title, String value) {
@@ -277,7 +296,8 @@ public final class MainActivity extends Activity {
         setText(targetStatus, target.isEmpty() ? "未选择应用" : target.replace(" · 预设", ""));
         test.setEnabled(!target.isEmpty());
         String targetId = preferences.getString("target", "");
-        chatGptOptions.setVisibility(Targets.isChatGpt(targetId) ? View.VISIBLE : View.GONE);
+        chatGptOptions.setVisibility(Targets.isChatGpt(targetId)
+                && !preferences.getBoolean(Targets.LONG_PRESS, false) ? View.VISIBLE : View.GONE);
         nfcOptions.setVisibility(Targets.isWalletPreset(targetId) ? View.VISIBLE : View.GONE);
         if (!targetId.equals(displayedTarget)) {
             displayedTarget = targetId;

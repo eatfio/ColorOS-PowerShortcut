@@ -1,6 +1,6 @@
 package dev.powershortcut;
 
-final class DoublePress {
+final class PowerGesture {
     static final long DEFAULT_WINDOW_MS = 300;
     private final long windowMs;
     private long previousDown = -1;
@@ -8,9 +8,9 @@ final class DoublePress {
     private int presses;
     private boolean previousDownWasScreenOn;
 
-    DoublePress() { this(DEFAULT_WINDOW_MS); }
+    PowerGesture() { this(DEFAULT_WINDOW_MS); }
 
-    DoublePress(long windowMs) { this.windowMs = windowMs; }
+    PowerGesture(long windowMs) { this.windowMs = windowMs; }
 
     boolean record(PowerKeyEvent event) {
         if (!event.down) {
@@ -26,6 +26,16 @@ final class DoublePress {
         previousDownWasScreenOn = event.screenOn;
         if ((sameSequence && !previousReleased) || event.canceled) presses = 3;
         return presses == 2;
+    }
+
+    // Require a matching release so missing or canceled log events cannot launch an app.
+    boolean longReleased(PowerKeyEvent event, long timeout) {
+        if (event.down || presses != 1 || previousDown != event.downTime || releasedDown != previousDown) {
+            return false;
+        }
+        presses = 3; // Consume this release, including duplicate log entries.
+        long duration = event.time - event.downTime;
+        return duration >= timeout && duration < 3000;
     }
 
     boolean ready(long secondDown) {

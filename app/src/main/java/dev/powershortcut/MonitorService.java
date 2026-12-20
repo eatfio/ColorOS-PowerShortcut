@@ -27,7 +27,7 @@ public final class MonitorService extends Service {
     private final Shizuku.OnBinderDeadListener binderDead = () -> disconnect("等待 Shizuku 重新运行");
     private final Shizuku.OnBinderReceivedListener binderReceived = this::connect;
     private final SharedPreferences.OnSharedPreferenceChangeListener targetChanged = (preferences, key) -> {
-        if ("target".equals(key) || "wallet_auto_nfc".equals(key)
+        if ("target".equals(key) || Targets.LONG_PRESS.equals(key) || "wallet_auto_nfc".equals(key)
                 || Targets.WALLET_SLEEP.equals(key) || Targets.CHATGPT_SLEEP.equals(key)) configureTarget();
     };
     private Shizuku.UserServiceArgs args;
@@ -119,7 +119,8 @@ public final class MonitorService extends Service {
         SharedPreferences settings = Targets.settings(this);
         String target = settings.getString("target", "");
         reader.setShortcut(Targets.isWalletPreset(target),
-                settings.getBoolean("wallet_auto_nfc", true), Targets.deferSleep(target, settings));
+                settings.getBoolean("wallet_auto_nfc", true), Targets.deferSleep(target, settings),
+                settings.getBoolean(Targets.LONG_PRESS, false));
     }
 
     private void configureTarget() {

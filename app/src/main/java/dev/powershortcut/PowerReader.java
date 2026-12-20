@@ -15,8 +15,8 @@ import java.util.concurrent.TimeUnit;
 
 /** Runs under the Shizuku identity and reads filtered power-key and wallet lifecycle events. */
 public final class PowerReader extends IPowerReader.Stub {
-    private DoublePress gesture = new DoublePress();
-    private long pressWindow = DoublePress.DEFAULT_WINDOW_MS;
+    private PowerGesture gesture = new PowerGesture();
+    private long pressWindow = PowerGesture.DEFAULT_WINDOW_MS;
     private long longPressTimeout = 500;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final WalletNfcSession walletNfc = new WalletNfcSession(scheduler);
@@ -24,10 +24,11 @@ public final class PowerReader extends IPowerReader.Stub {
     private Process logcat;
     private Process launch;
     private ScheduledFuture<?> pendingLaunch;
-    private long pendingDoubleDown = -1;
+    private long pendingDown = -1;
     private long preparedNfcDown = -1;
     private boolean started;
     private boolean stopped;
+    private boolean longPressMode;
     private boolean walletShortcut;
     private boolean automaticNfc;
     private boolean deferSleepRequested;
@@ -50,15 +51,18 @@ public final class PowerReader extends IPowerReader.Stub {
         String wallet = walletState < 0 ? "等待按键状态" : walletState == 0 ? "已关闭" : "开启";
         String nfc = walletNfc.status();
         return state + "\n原厂钱包快捷动作 · " + wallet
-                + "\n检测到的双击 " + detected + " · 已交给系统 " + dispatched
+                + "\n检测到的手势 " + detected + " · 已交给系统 " + dispatched
                 + (nfc.isEmpty() ? "" : "\n" + nfc)
                 + (sleepStatus.isEmpty() ? "" : "\n" + sleepStatus);
     }
 
-    @Override public synchronized void setShortcut(boolean wallet, boolean useNfc, boolean deferSleep) {
+    @Override public synchronized void setShortcut(boolean wallet, boolean useNfc, boolean deferSleep, boolean longPress) {
+        cancelPending();
+        gesture = new PowerGesture(pressWindow);
+        longPressMode = longPress;
         walletShortcut = wallet;
         automaticNfc = wallet && useNfc;
-        deferSleepRequested = deferSleep;
+        deferSleepRequested = !longPress && deferSleep;
         if (!automaticNfc) {
             preparedNfcDown = -1;
             walletNfc.restore();
@@ -78,7 +82,7 @@ public final class PowerReader extends IPowerReader.Stub {
 
     private void read() {
         sleepGuard.recover();
-        long systemWindow = readTiming("secure", "multi_press_timeout", DoublePress.DEFAULT_WINDOW_MS);
+        long systemWindow = readTiming("secure", "multi_press_timeout", PowerGesture.DEFAULT_WINDOW_MS);
         long systemLongPress = readTiming("global", "power_button_long_press_duration_ms", 500);
         long startedAt = SystemClock.uptimeMillis();
         try {
@@ -87,7 +91,7 @@ public final class PowerReader extends IPowerReader.Stub {
                 if (stopped) return;
                 pressWindow = systemWindow;
                 longPressTimeout = systemLongPress;
-                gesture = new DoublePress(pressWindow);
+                gesture = new PowerGesture(pressWindow);
                 source = new ProcessBuilder("/system/bin/logcat", "-b", "main", "-b", "system", "-b", "events",
                         "--regex=overrideInterceptKeyBeforeQueueing:.*KEYCODE_POWER|com[.]google[.]android[.]apps[.]walletnfcrel/",
                         "--uid=1000", "-v", "brief", "-T", "1", "KEYLOG_PhoneWindowManagerExtImpl:D",
@@ -113,7 +117,7 @@ public final class PowerReader extends IPowerReader.Stub {
         } finally {
             synchronized (this) {
                 if (logcat != null) logcat.destroy();
-                cancelDouble();
+                cancelPending();
                 logcat = null;
                 sleepGuard.release();
                 if (!stopped) {
@@ -129,14 +133,23 @@ public final class PowerReader extends IPowerReader.Stub {
         if (event.walletState >= 0) walletState = event.walletState;
         if (event.down) state = "已收到物理电源键事件";
         boolean detectedDouble = gesture.record(event);
-        if (pendingDoubleDown >= 0 && (!gesture.isDoubleCandidate(pendingDoubleDown)
-                || (event.canceled && event.downTime == pendingDoubleDown))) cancelDouble();
+        if (longPressMode) {
+            if (event.down) cancelPending();
+            if (gesture.longReleased(event, longPressTimeout)) {
+                pendingDown = event.downTime;
+                pendingLaunch = scheduler.schedule(() -> dispatch(event.downTime, event.keyguardLocked),
+                        0, TimeUnit.MILLISECONDS);
+            }
+            return;
+        }
+        if (pendingDown >= 0 && (!gesture.isDoubleCandidate(pendingDown)
+                || (event.canceled && event.downTime == pendingDown))) cancelPending();
         if (detectedDouble) {
-            pendingDoubleDown = event.time;
+            pendingDown = event.time;
             // Extra presses invalidate this candidate. A long second press is never a double tap.
             long delay = delayUntilDecision(event.time);
             pendingLaunch = scheduler.schedule(() -> dispatch(event.time, event.keyguardLocked), delay, TimeUnit.MILLISECONDS);
-        } else if (!event.down && automaticNfc && event.downTime == pendingDoubleDown
+        } else if (!event.down && automaticNfc && event.downTime == pendingDown
                 && gesture.ready(event.downTime)) {
             scheduler.execute(() -> prepareNfc(event.downTime));
         } else if (!event.down && sleepGuard.isActive() && gesture.isSingleOnAwakeScreen(event.downTime)
@@ -147,16 +160,16 @@ public final class PowerReader extends IPowerReader.Stub {
     }
 
     private synchronized void prepareNfc(long down) {
-        if (stopped || !automaticNfc || pendingDoubleDown != down || !gesture.ready(down)
+        if (stopped || !automaticNfc || pendingDown != down || !gesture.ready(down)
                 || preparedNfcDown == down) return;
         walletNfc.beforeLaunch();
         preparedNfcDown = down;
     }
 
-    private void cancelDouble() {
+    private void cancelPending() {
         if (pendingLaunch != null) pendingLaunch.cancel(false);
         pendingLaunch = null;
-        pendingDoubleDown = -1;
+        pendingDown = -1;
         if (preparedNfcDown >= 0) {
             preparedNfcDown = -1;
             walletNfc.cancelPreparation();
@@ -216,12 +229,12 @@ public final class PowerReader extends IPowerReader.Stub {
         boolean manageNfc;
         boolean success = false;
         synchronized (this) {
-            if (stopped || pendingDoubleDown != event) return;
-            if (!gesture.ready(event)) {
-                cancelDouble();
+            if (stopped || pendingDown != event) return;
+            if (!longPressMode && !gesture.ready(event)) {
+                cancelPending();
                 return;
             }
-            pendingDoubleDown = -1;
+            pendingDown = -1;
             pendingLaunch = null;
             detected++;
             preferWallet = walletShortcut;
