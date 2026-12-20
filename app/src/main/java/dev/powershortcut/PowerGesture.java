@@ -28,14 +28,29 @@ final class PowerGesture {
         return presses == 2;
     }
 
-    // Require a matching release so missing or canceled log events cannot launch an app.
-    boolean longReleased(PowerKeyEvent event, long timeout) {
-        if (event.down || presses != 1 || previousDown != event.downTime || releasedDown != previousDown) {
-            return false;
+    static final long HOLD_MS = 500;
+    private long heldDown = -1;
+
+    // Return the down time of the only press eligible for a timer, or -1 to cancel.
+    long recordHold(PowerKeyEvent event) {
+        if (event.down) {
+            if (event.downTime <= previousDown) {
+                if (event.canceled && event.downTime == heldDown) heldDown = -1;
+                return heldDown;
+            }
+            boolean multiple = previousDown >= 0 && event.downTime - previousDown <= windowMs;
+            previousDown = event.downTime;
+            heldDown = event.canceled || multiple ? -1 : event.downTime;
+        } else if (event.downTime == heldDown && (event.canceled || event.time - heldDown < HOLD_MS)) {
+            heldDown = -1;
         }
-        presses = 3; // Consume this release, including duplicate log entries.
-        long duration = event.time - event.downTime;
-        return duration >= timeout && duration < 3000;
+        return heldDown;
+    }
+
+    boolean consumeHold(long down) {
+        if (down < 0 || down != heldDown) return false;
+        heldDown = -1;
+        return true;
     }
 
     boolean ready(long secondDown) {

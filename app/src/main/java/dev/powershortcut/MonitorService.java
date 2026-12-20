@@ -57,7 +57,7 @@ public final class MonitorService extends Service {
         info = "等待 Shizuku 运行";
         lastLaunch = "";
         args = new Shizuku.UserServiceArgs(new ComponentName(this, PowerReader.class))
-                .processNameSuffix("power_reader").daemon(false).version(9);
+                .processNameSuffix("power_reader").daemon(false).version(10);
         Targets.settings(this).registerOnSharedPreferenceChangeListener(targetChanged);
         Shizuku.addBinderDeadListener(binderDead);
         Shizuku.addBinderReceivedListenerSticky(binderReceived);

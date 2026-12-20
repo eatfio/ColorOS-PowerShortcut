@@ -161,7 +161,7 @@ public final class MainActivity extends Activity {
         triggerChoice(modes, "双击", false, longPress);
         triggerChoice(modes, "长按", true, longPress);
         if (longPress) {
-            mode.addView(label("按住达到系统长按时长（通常 0.5 秒）后，在 3 秒内松开。系统电源菜单或助手可能同时出现。", 14, R.color.muted, false));
+            mode.addView(label("按住满 0.5 秒立即触发，无需松手。系统电源菜单或助手可能同时出现。", 14, R.color.muted, false));
         }
 
         LinearLayout target = card(shortcutPage, "快捷目标");
@@ -179,6 +179,10 @@ public final class MainActivity extends Activity {
 
         chatGptOptions = card(shortcutPage, "ChatGPT");
         addSleepToggle(chatGptOptions, Targets.CHATGPT_SLEEP);
+        addToggle(chatGptOptions, "打开后启动输入框听写", Targets.DICTATION, false);
+        chatGptOptions.addView(label("需启用「ChatGPT 听写辅助」无障碍服务，并允许 ChatGPT 使用麦克风。快捷启动及「试打开」会尝试点击一次听写按钮，文字由你确认发送。", 14, R.color.muted, false));
+        action(chatGptOptions, "打开无障碍设置", () ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
 
         nfcOptions = card(shortcutPage, "Google 钱包");
         addToggle(nfcOptions, "自动开关 NFC", "wallet_auto_nfc", true);
@@ -296,8 +300,7 @@ public final class MainActivity extends Activity {
         setText(targetStatus, target.isEmpty() ? "未选择应用" : target.replace(" · 预设", ""));
         test.setEnabled(!target.isEmpty());
         String targetId = preferences.getString("target", "");
-        chatGptOptions.setVisibility(Targets.isChatGpt(targetId)
-                && !preferences.getBoolean(Targets.LONG_PRESS, false) ? View.VISIBLE : View.GONE);
+        chatGptOptions.setVisibility(Targets.isChatGpt(targetId) ? View.VISIBLE : View.GONE);
         nfcOptions.setVisibility(Targets.isWalletPreset(targetId) ? View.VISIBLE : View.GONE);
         if (!targetId.equals(displayedTarget)) {
             displayedTarget = targetId;

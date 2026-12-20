@@ -132,16 +132,19 @@ public final class PowerReader extends IPowerReader.Stub {
         if (stopped) return;
         if (event.walletState >= 0) walletState = event.walletState;
         if (event.down) state = "已收到物理电源键事件";
-        boolean detectedDouble = gesture.record(event);
         if (longPressMode) {
-            if (event.down) cancelPending();
-            if (gesture.longReleased(event, longPressTimeout)) {
-                pendingDown = event.downTime;
-                pendingLaunch = scheduler.schedule(() -> dispatch(event.downTime, event.keyguardLocked),
-                        0, TimeUnit.MILLISECONDS);
+            long down = gesture.recordHold(event);
+            if (down == pendingDown) return;
+            cancelPending();
+            if (down >= 0) {
+                pendingDown = down;
+                long delay = Math.max(0, down + PowerGesture.HOLD_MS - SystemClock.uptimeMillis());
+                pendingLaunch = scheduler.schedule(() -> dispatch(down, event.keyguardLocked),
+                        delay, TimeUnit.MILLISECONDS);
             }
             return;
         }
+        boolean detectedDouble = gesture.record(event);
         if (pendingDown >= 0 && (!gesture.isDoubleCandidate(pendingDown)
                 || (event.canceled && event.downTime == pendingDown))) cancelPending();
         if (detectedDouble) {
@@ -230,7 +233,7 @@ public final class PowerReader extends IPowerReader.Stub {
         boolean success = false;
         synchronized (this) {
             if (stopped || pendingDown != event) return;
-            if (!longPressMode && !gesture.ready(event)) {
+            if (longPressMode ? !gesture.consumeHold(event) : !gesture.ready(event)) {
                 cancelPending();
                 return;
             }

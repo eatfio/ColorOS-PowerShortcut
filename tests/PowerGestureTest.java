@@ -1,6 +1,6 @@
 package dev.powershortcut;
 
-// Run with java -ea after compiling alongside PowerGesture and PowerKeyEvent.
+// Run with java -ea after compiling alongside PowerGesture, PowerKeyEvent and DictationLabel.
 public class PowerGestureTest {
     private static PowerKeyEvent key(boolean down, long time, long start, boolean canceled) {
         return PowerKeyEvent.parse("overrideInterceptKeyBeforeQueueing: action=ACTION_"
@@ -9,27 +9,30 @@ public class PowerGestureTest {
                 + canceled, time, 0);
     }
 
-    private static boolean hold(long duration, boolean canceled) {
-        PowerGesture g = new PowerGesture();
-        g.record(key(true, 100, 100, false));
-        PowerKeyEvent up = key(false, 100 + duration, 100, canceled);
-        g.record(up);
-        boolean result = g.longReleased(up, 500);
-        g.record(up);
-        assert !g.longReleased(up, 500);
-        return result;
-    }
-
     public static void main(String[] args) {
-        assert !hold(499, false);
-        assert hold(500, false);
-        assert hold(1200, false);
-        assert !hold(3000, false);
-        assert !hold(600, true);
+        assert PowerGesture.HOLD_MS == 500;
+        PowerGesture hold = new PowerGesture();
+        assert hold.recordHold(key(true, 100, 100, false)) == 100;
+        assert hold.recordHold(key(false, 599, 100, false)) == -1;
+        assert !hold.consumeHold(100);
+        assert hold.recordHold(key(true, 1000, 1000, false)) == 1000;
+        assert hold.consumeHold(1000); // timer fires before any release
+        assert !hold.consumeHold(1000);
+        assert hold.recordHold(key(false, 1900, 1000, false)) == -1;
+        assert hold.recordHold(key(true, 2000, 2000, false)) == 2000;
+        assert hold.recordHold(key(false, 2500, 2000, false)) == 2000;
+        assert hold.consumeHold(2000);
+        hold.recordHold(key(true, 3000, 3000, false));
+        assert hold.recordHold(key(false, 3100, 3000, true)) == -1;
+        assert hold.recordHold(key(true, 3200, 3200, false)) == -1;
+        assert !hold.consumeHold(3200);
+        assert DictationLabel.matches("听写");
+        assert DictationLabel.matches("Dictate");
+        assert !DictationLabel.matches(null);
+        assert !DictationLabel.matches("发送");
+        assert !DictationLabel.matches("Start voice mode");
+        assert !DictationLabel.matches("语音对话");
         PowerGesture g = new PowerGesture();
-        PowerKeyEvent orphan = key(false, 800, 100, false);
-        g.record(orphan);
-        assert !g.longReleased(orphan, 500);
         g.record(key(true, 100, 100, false));
         g.record(key(false, 150, 100, false));
         assert g.isSingleOnAwakeScreen(100);
@@ -39,8 +42,5 @@ public class PowerGestureTest {
         assert g.ready(250);
         g.record(key(true, 400, 400, false));
         assert !g.ready(250);
-        PowerKeyEvent up = key(false, 1000, 400, false);
-        g.record(up);
-        assert !g.longReleased(up, 500);
     }
 }

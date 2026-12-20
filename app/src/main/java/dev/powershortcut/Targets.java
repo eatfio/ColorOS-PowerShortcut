@@ -9,6 +9,7 @@ import android.widget.Toast;
 
 final class Targets {
     static final String LONG_PRESS = "long_press";
+    static final String DICTATION = "chatgpt_dictation";
     static final String CHATGPT = "com.openai.chatgpt";
     static final String CHATGPT_SLEEP = "chatgpt_defer_sleep";
     static final String WALLET_SLEEP = "wallet_defer_sleep";
@@ -21,6 +22,9 @@ final class Targets {
     }
 
     static boolean open(Activity activity, String target) {
+        boolean dictate = isChatGpt(target) && settings(activity).getBoolean(DICTATION, false);
+        DictationService.cancelRequest();
+        if (dictate) target = CHATGPT; // The assistant entry may start a voice conversation.
         if (target.startsWith("preset:")) {
             String app = target.substring("preset:".length());
             if (target.equals(WALLET_PRESET)) {
@@ -32,7 +36,10 @@ final class Targets {
         }
         Intent launcher = target.isEmpty() ? null
                 : activity.getPackageManager().getLaunchIntentForPackage(target);
-        if (launcher != null && tryOpen(activity, launcher)) return true;
+        if (launcher != null && tryOpen(activity, launcher)) {
+            if (dictate) DictationService.request(activity);
+            return true;
+        }
         Toast.makeText(activity, "无法打开目标，请检查应用是否已安装", Toast.LENGTH_LONG).show();
         return false;
     }
