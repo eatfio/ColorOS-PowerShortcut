@@ -9,7 +9,16 @@ import android.widget.Toast;
 
 final class Targets {
     static final String LONG_PRESS = "long_press";
-    static final String DICTATION = "chatgpt_dictation";
+    static final String CHAT_MODE = "chatgpt_launch_mode";
+    enum ChatMode { NORMAL, DICTATION, VOICE }
+
+    static ChatMode chatMode(SharedPreferences prefs) {
+        String mode = prefs.getString(CHAT_MODE, null);
+        if (mode == null && prefs.getBoolean("chatgpt_dictation", false)) return ChatMode.DICTATION;
+        if (ChatMode.DICTATION.name().equals(mode)) return ChatMode.DICTATION;
+        if (ChatMode.VOICE.name().equals(mode)) return ChatMode.VOICE;
+        return ChatMode.NORMAL;
+    }
     static final String CHATGPT = "com.openai.chatgpt";
     static final String CHATGPT_SLEEP = "chatgpt_defer_sleep";
     static final String WALLET_SLEEP = "wallet_defer_sleep";
@@ -22,9 +31,17 @@ final class Targets {
     }
 
     static boolean open(Activity activity, String target) {
-        boolean dictate = isChatGpt(target) && settings(activity).getBoolean(DICTATION, false);
         DictationService.cancelRequest();
-        if (dictate) target = CHATGPT; // The assistant entry may start a voice conversation.
+        ChatMode mode = ChatMode.NORMAL;
+        if (isChatGpt(target)) {
+            mode = chatMode(settings(activity));
+            target = CHATGPT;
+            if (mode == ChatMode.VOICE) {
+                if (tryOpen(activity, new Intent(Intent.ACTION_VOICE_COMMAND).setPackage(CHATGPT))
+                        || tryOpen(activity, new Intent(Intent.ACTION_ASSIST).setPackage(CHATGPT))) return true;
+                Toast.makeText(activity, "未找到 ChatGPT 语音入口，尝试普通打开", Toast.LENGTH_SHORT).show();
+            }
+        }
         if (target.startsWith("preset:")) {
             String app = target.substring("preset:".length());
             if (target.equals(WALLET_PRESET)) {
@@ -37,7 +54,7 @@ final class Targets {
         Intent launcher = target.isEmpty() ? null
                 : activity.getPackageManager().getLaunchIntentForPackage(target);
         if (launcher != null && tryOpen(activity, launcher)) {
-            if (dictate) DictationService.request(activity);
+            if (mode == ChatMode.DICTATION) DictationService.request(activity);
             return true;
         }
         Toast.makeText(activity, "无法打开目标，请检查应用是否已安装", Toast.LENGTH_LONG).show();

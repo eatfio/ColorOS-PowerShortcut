@@ -32,6 +32,8 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.Switch;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -179,10 +181,7 @@ public final class MainActivity extends Activity {
 
         chatGptOptions = card(shortcutPage, "ChatGPT");
         addSleepToggle(chatGptOptions, Targets.CHATGPT_SLEEP);
-        addToggle(chatGptOptions, "打开后启动输入框听写", Targets.DICTATION, false);
-        chatGptOptions.addView(label("需启用「ChatGPT 听写辅助」无障碍服务，并允许 ChatGPT 使用麦克风。快捷启动及「试打开」会尝试点击一次听写按钮，文字由你确认发送。", 14, R.color.muted, false));
-        action(chatGptOptions, "打开无障碍设置", () ->
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
+        addChatModeChoices();
 
         nfcOptions = card(shortcutPage, "Google 钱包");
         addToggle(nfcOptions, "自动开关 NFC", "wallet_auto_nfc", true);
@@ -190,6 +189,48 @@ public final class MainActivity extends Activity {
         addSleepToggle(nfcOptions, Targets.WALLET_SLEEP);
         nfcOptions.addView(label("锁屏时直达快捷刷卡入口。是否需要解锁由 Google 钱包决定。", 14, R.color.muted, false));
         action(nfcOptions, "默认付款应用设置", this::openNfcPaymentSettings, false);
+    }
+
+    private void addChatModeChoices() {
+        chatGptOptions.addView(label("启动方式", 16, R.color.ink, true));
+        RadioGroup group = new RadioGroup(this);
+        chatGptOptions.addView(group);
+        Targets.ChatMode selected = Targets.chatMode(preferences);
+        for (Targets.ChatMode mode : Targets.ChatMode.values()) {
+            RadioButton button = new RadioButton(this);
+            button.setId(View.generateViewId());
+            button.setTag(mode);
+            button.setText(switch (mode) {
+                case NORMAL -> "普通打开";
+                case DICTATION -> "输入框听写";
+                case VOICE -> "语音对话";
+            });
+            button.setTextColor(getColor(R.color.ink));
+            button.setMinHeight(dp(48));
+            group.addView(button);
+            if (mode == selected) group.check(button.getId());
+        }
+        TextView hint = label("", 14, R.color.muted, false);
+        chatGptOptions.addView(hint);
+        Button settings = action(chatGptOptions, "打开无障碍设置", () ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
+        showModeHint(selected, hint, settings);
+        group.setOnCheckedChangeListener((parent, id) -> {
+            if (id == View.NO_ID) return;
+            Targets.ChatMode mode = (Targets.ChatMode) parent.findViewById(id).getTag();
+            DictationService.cancelRequest();
+            preferences.edit().putString(Targets.CHAT_MODE, mode.name()).apply();
+            showModeHint(mode, hint, settings);
+        });
+    }
+
+    private void showModeHint(Targets.ChatMode mode, TextView hint, Button settings) {
+        settings.setVisibility(mode == Targets.ChatMode.DICTATION ? View.VISIBLE : View.GONE);
+        hint.setText(switch (mode) {
+            case NORMAL -> "打开 ChatGPT 主界面。";
+            case DICTATION -> "需启用「ChatGPT 听写辅助」无障碍服务，并允许 ChatGPT 使用麦克风。启动后尝试点击一次听写按钮，文字由你确认发送。";
+            case VOICE -> "尝试通过 ChatGPT 的语音或助手入口启动对话。请允许 ChatGPT 使用麦克风。部分版本可能只打开主界面。";
+        });
     }
 
     private void addSleepToggle(LinearLayout parent, String key) {

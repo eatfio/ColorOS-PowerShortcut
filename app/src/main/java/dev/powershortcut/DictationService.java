@@ -45,7 +45,7 @@ public final class DictationService extends AccessibilityService {
     }
 
     private void checkWindow() {
-        if (!Targets.settings(this).getBoolean(Targets.DICTATION, false)) return;
+        if (Targets.chatMode(Targets.settings(this)) != Targets.ChatMode.DICTATION) return;
         if (SystemClock.elapsedRealtime() >= deadline) {
             if (seenChat) Toast.makeText(this, "未找到听写按钮，请手动点麦克风", Toast.LENGTH_SHORT).show();
             return;
